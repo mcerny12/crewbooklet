@@ -4,47 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-```bash
-npm run dev         # Dev server (Turbopack) — http://localhost:3000
-npm run build       # Production build
-npm run typecheck   # TypeScript check (no emit)
-npm run lint        # ESLint
-npm run test        # Vitest — runs once and exits
-npm run test:watch  # Vitest — watch mode
-```
-
 Vitest coverage is limited to the timesheets pay-calculation engine, template resolution, and PDF export (`lib/timesheets/*.test.ts` / `lib/timesheets/print/*.test.ts` — no config file, uses Vitest defaults). Nothing else in the app has tests, and CI (`.github/workflows/ci.yml`) only runs lint/typecheck/build — `npm run test` is **not** part of CI, so run it locally whenever touching `lib/timesheets/`. Validate changes elsewhere with `npm run typecheck` and `npm run lint`. To run a single test file: `npx vitest run lib/timesheets/calculation.test.ts`.
 
 ### Database migrations
 
-The project uses the Supabase CLI workflow. `supabase/migrations/` is the source of truth — the remote tracker (`supabase_migrations.schema_migrations`) is in sync with the file timestamps via `supabase db pull` / `db push`.
-
-```bash
-# Auth (one-time per machine — env var or `npx supabase login`)
-export SUPABASE_ACCESS_TOKEN=<personal access token>
-export SUPABASE_DB_PASSWORD=<project db password>
-npx supabase link --project-ref ijrcjiziezunjaakmtln
-
-# Adding a new schema change
-npx supabase migration new <slug>           # creates supabase/migrations/<ts>_<slug>.sql
-# edit the SQL, then:
-npx supabase db push --dry-run              # shows what will run
-npx supabase db push                        # production — get explicit approval first
-npx supabase migration list                 # confirm local == remote
-```
-
-Do **not** run SQL directly in the Supabase Dashboard once a migration is needed — it bypasses tracking and creates drift. If a remote change has already happened manually, use `npx supabase db pull` to capture it as a baseline migration before adding new files on top.
-
-Pre-CLI migrations were applied via Dashboard before the CLI workflow was adopted and are now baked into the first `supabase/migrations/` file — there is no separate `_legacy-migrations/` directory in the repo. **Do not re-run them.**
-
-### Environment variables (`.env.local`)
-
-| Variable | Source |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API (secret) |
-| `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` for local dev |
+Schema changes go through the Supabase CLI — `supabase/migrations/` is the source of truth, never the Dashboard. The full workflow, auth setup, and the do-not-re-run rules live in the `supabase-migrations` skill; invoke it before touching the schema.
 
 ---
 
@@ -201,36 +165,12 @@ The enum keys use German words (`Gebucht`, `Angefragt`, etc.) but the values are
 
 ## Design system
 
-### Design tokens (globals.css)
-
-CSS variables in `:root`:
-- `--primary` — brand blue (`#2563eb` equivalent in oklch)
-- `--background` — off-white page background (`#f8fafc` equivalent)
-- `--card` — white card/surface background
-- `--border` — slate-200 borders
-- `--ring` — brand blue focus ring (same as `--primary`)
-- `--muted-foreground` — slate-500 secondary text
-
-### Utilities
-
-`cn(...inputs)` from `lib/utils.ts` — `clsx` + `tailwind-merge` class utility. Use for all conditional className construction.
-
 ### Reusable UI components
 
-| Component | File | Purpose |
-|---|---|---|
-| `<PageHeader>` | `components/ui/page-header.tsx` | Title, subtitle/count, search slot, filter slot, actions slot |
-| `<MobilePageHeader>` | `components/layout/mobile-page-header.tsx` | Mobile top bar (hamburger + title + optional right action); use alongside `<PageHeader>` in domain pages — `<PageHeader>` for desktop, `<MobilePageHeader>` for mobile |
-| `<FormSection>` | `components/ui/form-section.tsx` | Section card with styled header for detail pane groupings — **currently unused** (`.section-card` CSS classes below are the pattern actually in use); kept as an available alternative, not a live dependency |
-| `<ProjectStatusBadge>` | `components/ui/status-badge.tsx` | Consistent project status pill |
-| `<InvoiceStatusBadge>` | `components/ui/status-badge.tsx` | Consistent invoice status pill |
-| `<AvailabilityBadge>` | `components/ui/status-badge.tsx` | Crew availability pill |
-| `<DetailTabs>` | `components/ui/detail-tabs.tsx` | Tab bar for detail panes (pass `tabs`, `activeTab`, `onTabChange`) — **currently unused** (no live consumer) |
-| `<EntryMetadata>` | `components/ui/entry-metadata.tsx` | Created/updated timestamps at the bottom of detail panes |
-| `<MultiSelect>` | `components/ui/multi-select.tsx` | Badge-style multi-value dropdown for small fixed lists |
-| `<BottomDrawer>` | `components/ui/bottom-drawer.tsx` | Resizable mobile bottom sheet — draggable handle, vh-based height (20–85vh) |
-| `<ResizableBottomPane>` | `components/ui/resizable-bottom-pane.tsx` | Fixed-half-height bottom pane with close chevron; for split-panel layouts — **currently unused** (no live consumer) |
-| `<DesktopDetailSnapCanvas>` / `<DetailSlide>` / `<DetailFrame>` | `components/detail/` (barrel: `@/components/detail`) | Snap-scrolling slide system for desktop detail panes — see [Page pattern](#page-pattern) above. Also exports `<DetailFrameSlide>`, `<DetailFrameCarousel>` and `<CompactEntityRow>` — none of which have any consumer, inside or outside the directory. |
+Shared primitives live in `components/ui/` (plus `components/layout/mobile-page-header.tsx` and the `components/detail/` barrel) — read the directory for the current set. What the files themselves won't tell you:
+
+- **Pair `<PageHeader>` with `<MobilePageHeader>`** in every domain page — the first for desktop, the second for mobile.
+- **Dead exports, kept deliberately:** `<FormSection>` (the `.section-card` CSS classes below are the live pattern), `<DetailTabs>`, `<ResizableBottomPane>`, and — from the `components/detail` barrel — `<DetailFrameSlide>`, `<DetailFrameCarousel>` and `<CompactEntityRow>`. None have a consumer anywhere. Don't assume they're load-bearing, and don't reach for them as "the existing pattern".
 
 The dashboard (`/`, `app/page.tsx`) is a stats/summary page built from `components/dashboard/` (`StatCard`, `UpcomingEvents`, `RecentProjects`) on desktop and `MobileDashboardSection` on mobile — not part of the master-detail page pattern above.
 
@@ -322,22 +262,44 @@ The sidebar (`components/layout/sidebar.tsx`) is 252px wide with white backgroun
 
 The sidebar has a three-state responsive model managed by `SidebarProvider` / `useSidebar()` from `components/layout/sidebar-context.tsx`: desktop-expanded, desktop-collapsed (icon-only), and mobile (full-width overlay). On mobile, `MainLayout` renders a `MobileNavBar` with a hamburger that opens the overlay. Use the breakpoint hooks from `lib/hooks/use-media-query.ts` for conditional rendering:
 
-| Hook | Breakpoint |
-|---|---|
-| `useIsMobile()` | ≤ 767px |
-| `useIsTablet()` | 768–1023px |
-| `useIsTabletOrMobile()` | ≤ 1023px |
-| `useIsDesktop()` | ≥ 1024px |
-
 ### Mobile component system
 
 Full-screen mobile detail views (`*-mobile-detail.tsx`) are built from individual files under `components/mobile/` (imported directly, e.g. `@/components/mobile/mobile-entity-detail-layout` — there is no barrel re-export):
 
-| Component | Purpose |
-|---|---|
-| `<MobileEntityDetailLayout>` | Full-screen overlay with back header, summary slot, and footer |
-| `<MobileSwipeTabs>` | Swipeable tab bar for mobile detail sections |
-| `<MobileField>` | Labelled field row; `mobileInputCn` / `mobileTextareaCn` / `mobileSelectCn` helpers for consistent sizing |
-| `<MobileSectionCard>` | Grouped card with header, mirrors desktop `.section-card` |
-| `<MobileEmptyState>` | Empty placeholder for empty lists within mobile details |
-| `<MobileAppHeader>` | Top bar with back/hamburger modes used by `MobileEntityDetailLayout` |
+---
+
+## Design principles
+
+CrewBooklet already leans on a coherent visual language (shadcn/ui + Radix on Tailwind 4 — see Architecture) and the compact patterns documented above (`PageHeader`, `SearchableSelect`, `.section-card`, `.list-row-selected`, `DesktopDetailSnapCanvas`). This section is the reasoning behind those rules — Nielsen's usability heuristics plus a set of named perceptual/behavioral laws — so new UI decisions can be justified the same way instead of re-litigated per PR. When a new pattern doesn't fit anywhere below, extend an existing primitive in `components/ui/` rather than inventing a one-off.
+
+### Nielsen's 10 heuristics, applied here
+
+1. **Visibility of system status** — the current weak point: the 1000ms debounce auto-save (see below) gives zero visual feedback while pending or after it lands. Any new detail-pane field must surface save state (see Doherty/Zeigarnik below) instead of saving silently.
+2. **Match between system and the real world** — job titles, statuses, IBANs, etc. are stored and shown verbatim (see "Jobs / roles are data, not UI"). Don't relabel domain terms just because a rewording seems clearer.
+3. **User control and freedom** — every drill-in (cross-entity drill navigation, mobile full-screen detail) needs one obvious way back (same corner, every time). Don't rely on browser back as the only escape hatch.
+4. **Consistency and standards** — enforced structurally, not by convention: `ProjectStatusBadge` / `InvoiceStatusBadge` / `AvailabilityBadge` instead of ad-hoc badge colors, `.section-card` instead of one-off card CSS, `SearchableSelect` above ~8 options. Extend these, don't fork them.
+5. **Error prevention** — destructive actions (delete person/org/project, storno an invoice) need a confirm step. Because the auto-save pattern means there's no "cancel" once a field is edited, destructive/irreversible actions are the one place a modal confirm earns its interruption.
+6. **Recognition rather than recall** — `SearchableSelect` sublabels (e.g. a person's job under their name) exist so users recognize the right entity instead of memorizing an ID. Keep adding a `sublabel` wherever a list could otherwise show ambiguous names twice.
+7. **Flexibility and efficiency of use** — `AddTimesheetDialog`'s "copy settings from" a sibling timesheet is the model: a shortcut for repeat/power users that doesn't change the base flow for everyone else. Prefer more of these over a general "advanced settings" toggle.
+8. **Aesthetic and minimalist design** — the "Never invent subheadlines or taglines" rule above is this heuristic directly: no filler copy competing with real data.
+9. **Help users recognize, diagnose, and recover from errors** — validation errors (e.g. rest-period / ArbZG violations in timesheets) should surface inline next to the offending day/field in plain language, not as a toast that's gone in three seconds.
+10. **Help and documentation** — mostly out of scope for internal tooling, but the timesheet calculation is genuinely non-obvious (per-diem trip-position logic, weekly vs. daily OT stacking). A `?` tooltip next to the estimate panel total beats a help page nobody will open.
+
+### Named laws → CrewBooklet patterns
+
+| Law | Already true here | What to do next |
+|---|---|---|
+| **Jakob's Law** | Master-detail (list + inline/slide-out detail), sidebar nav, top-right search + primary action in `PageHeader` — standard SaaS dashboard conventions. | New domain pages copy the existing master-detail pattern; don't invent a fresh page shape per feature. |
+| **Aesthetic-Usability Effect** | `.section-card` (white card, muted header bar, consistent radius/border) and the `.detail-form-fields` CSS upgrade (34px/13px inputs) make forms feel considered without per-field overrides. | Heading hierarchy is currently inconsistent (`text-lg font-semibold`-style combos are rare in the codebase). Pick one scale — page title / section-card header / field label — and apply it as a shared class, not inline per component. |
+| **Hick's Law** | `SearchableSelect` hides its option list until the user types instead of dumping 40 job types on screen. | Timesheet per-day settings are already collapsed by default in `timesheet-week-grid.tsx` — keep new per-day/advanced options (e.g. `custom_rules` overrides) behind that same collapsed-by-default pattern rather than always-visible fields. |
+| **Fitts's Law** | Standard buttons are `h-9` / `h-10` (36–40px) — a comfortable target. | `icon-xs` (`size-6`, 24px) is below a comfortable tap target. Reserve it for dense, mouse-only contexts (inline table actions on desktop), never as the sole action on a mobile row, and keep `gap-x-2`+ spacing from neighboring icons so mis-taps don't chain into the wrong action. |
+| **Law of Proximity** | `.section-card` + `space-y-1.5` groups related fields; `DetailFrame` groups related cards within a `DetailSlide`. | Group by domain meaning, not by form-row order — don't split a person's contact fields across two section-cards just because the form got long. |
+| **Zeigarnik Effect** | None yet — auto-save is currently invisible. | Add a small save-state affordance to the desktop detail header and `MobileEntityDetailLayout` ("Saving…" → "Saved", fading after ~1.5s) off the same debounce hook. This is the single highest-value UX gap in the app right now. |
+| **Goal-Gradient Effect** | `timesheet-estimate-panel.tsx` already shows projected pay before entries are finalized — a running total is itself a goal-gradient cue. | There's no multi-step flow anywhere (`AddTimesheetDialog` / `AddPersonDialog` are deliberately single-screen, plain-`useState` forms). Don't add a stepper just to use one — flat forms with instant/debounced save is the established convention here, not wizards. |
+| **Law of Similarity** | Status badges are centralized (`status-badge.tsx`); `.list-row-selected` gives one selection treatment across every list type. | No shared `Switch`/toggle primitive exists yet — booleans go through `Checkbox` app-wide, which is consistent as-is. If a toggle-style switch is ever needed, add it once as `components/ui/switch.tsx` and use it everywhere, not just where it was first needed. |
+| **Miller's Law** | The sidebar stays short (primary nav only; admin moved under `/settings`). | When a detail pane grows past ~7 fields, add another `DetailSlide` tab instead of a longer scroll — the slide system exists exactly for this. |
+| **Doherty Threshold** | The 1000ms auto-save debounce is already tuned to feel instant — but per Zeigarnik above, the user currently can't *see* that it landed. | No loading skeletons exist anywhere yet (`Skeleton` / `animate-pulse` return zero matches in the codebase). Zustand stores fetch on mount into what's presumably a blank gap — add a lightweight skeleton or spinner to list views and the estimate panel instead of a flash of empty content. |
+
+### On "why does this look like Untitled UI"
+
+It's not literally the Untitled UI kit — the stack is shadcn/ui + Radix primitives on Tailwind 4 (see Architecture). Untitled UI, Tailwind UI, and shadcn's own defaults have converged on the same visual grammar — slate/neutral palette, soft `rounded-lg`/`rounded-xl` corners, 1px hairline borders, a muted card-header bar, restrained shadows — because they're solving the same "clean SaaS" brief on the same underlying Tailwind scale. That convergence is doing a lot of the "looks professional" work for free; the gaps in the table above (save-state feedback, loading states, typography consistency) are what's actually left to close, not the component kit itself.
