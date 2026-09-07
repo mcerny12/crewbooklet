@@ -20,6 +20,8 @@ import { useIsMobile } from '@/lib/hooks/use-media-query';
 import { OrgMobileDetail } from './org-mobile-detail';
 import { ProjectStatusBadge } from '@/components/ui/status-badge';
 import { DetailFrame, DesktopDetailSnapCanvas, DetailSlide } from '@/components/detail';
+import { SaveIndicator } from '@/components/ui/save-indicator';
+import { useAutoSaveState } from '@/lib/hooks/use-auto-save-state';
 import { AddPersonDialog } from '@/components/people/add-person-dialog';
 import { OrgStructureSection } from './org-structure-section';
 import { OrgRole } from '@/lib/types/models';
@@ -88,14 +90,13 @@ function OrgDetailContent({ organization, onClose, onOpenProject, onOpenPerson }
     }));
   }, [organization.org_role, organization.parent_organization_id]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (JSON.stringify(editedOrg) !== JSON.stringify(organization)) {
-        updateOrganization(organization.id, editedOrg);
-      }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [editedOrg, organization, updateOrganization]);
+  // Auto-save with debounce
+  const saveState = useAutoSaveState({
+    draft: editedOrg,
+    persisted: organization,
+    onSave: draft => updateOrganization(organization.id, draft),
+    resetKey: organization.id,
+  });
 
   const updateField = <K extends keyof Organization>(field: K, value: Organization[K]) => {
     setEditedOrg(prev => ({ ...prev, [field]: value }));
@@ -137,6 +138,7 @@ function OrgDetailContent({ organization, onClose, onOpenProject, onOpenPerson }
         onDelete={handleDelete}
         onOpenProject={onOpenProject}
         onOpenPerson={onOpenPerson}
+        saveState={saveState}
       />
     );
   }
@@ -169,6 +171,7 @@ function OrgDetailContent({ organization, onClose, onOpenProject, onOpenPerson }
             {editedOrg.city && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{editedOrg.city}{editedOrg.country ? `, ${editedOrg.country}` : ''}</span>}
           </div>
         </div>
+        <SaveIndicator state={saveState} />
       </div>
 
       {/* ── HORIZONTAL SLIDE CANVAS — each slide holds 1–2 frames ── */}

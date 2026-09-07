@@ -3,6 +3,7 @@
 import type { Project, Organization, ProjectAssignment, AssignmentStatus as AssignmentStatusType } from '@/lib/types/models';
 import { AssignmentStatus, CrewDepartment, FILM_COUNTRIES, ProjectStatus } from '@/lib/types/models';
 import { MobileEntityDetailLayout } from '@/components/mobile/mobile-entity-detail-layout';
+import type { SaveState } from '@/lib/hooks/use-auto-save-state';
 import { MobileSwipeTabs } from '@/components/mobile/mobile-swipe-tabs';
 import type { MobileSwipeTab } from '@/components/mobile/mobile-swipe-tabs';
 import { MobileField, mobileInputCn, mobileTextareaCn } from '@/components/mobile/mobile-field';
@@ -51,6 +52,7 @@ export type ProjectMobileDetailProps = {
   onTabChange?: (tab: string) => void;
   onViewPerson?: (personId: string) => void;
   onViewOrganization?: (organizationId: string) => void;
+  saveState?: SaveState;
 };
 
 // ── helpers ────────────────────────────────────────────────────
@@ -620,7 +622,7 @@ export function ProjectMobileDetail({
   updateAssignment, deleteAssignment,
   onAddCrew, onAddOrg,
   activeTab, onTabChange,
-  onViewPerson, onViewOrganization,
+  onViewPerson, onViewOrganization, saveState,
 }: ProjectMobileDetailProps) {
   const tabs: MobileSwipeTab[] = [
     {
@@ -682,6 +684,7 @@ export function ProjectMobileDetail({
       }
       subtitle={editedProject.project_number || undefined}
       onBack={onClose}
+      saveState={saveState}
       rightAction={
         <HeaderStatusDropdown
           status={editedProject.status}

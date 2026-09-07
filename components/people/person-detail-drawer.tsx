@@ -23,6 +23,8 @@ import { useIsMobile } from '@/lib/hooks/use-media-query';
 import { PersonMobileDetail } from './person-mobile-detail';
 import { DetailFrame, DesktopDetailSnapCanvas, DetailSlide } from '@/components/detail';
 import { ProjectStatusBadge } from '@/components/ui/status-badge';
+import { SaveIndicator } from '@/components/ui/save-indicator';
+import { useAutoSaveState } from '@/lib/hooks/use-auto-save-state';
 
 interface PersonDetailContentProps {
   person: Person;
@@ -64,14 +66,12 @@ function PersonDetailContent({ person, onClose, onOpenProject, onOpenOrg, active
   }, [person.id, fetchAssignmentsByPerson, fetchProjects, projects.length, fetchOrganizations, organizations.length]);
 
   // Auto-save with debounce
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (JSON.stringify(editedPerson) !== JSON.stringify(person)) {
-        updatePerson(person.id, editedPerson);
-      }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [editedPerson, person, updatePerson]);
+  const saveState = useAutoSaveState({
+    draft: editedPerson,
+    persisted: person,
+    onSave: draft => updatePerson(person.id, draft),
+    resetKey: person.id,
+  });
 
   const updateField = <K extends keyof Person>(field: K, value: Person[K]) => {
     setEditedPerson(prev => ({ ...prev, [field]: value }));
@@ -113,6 +113,7 @@ function PersonDetailContent({ person, onClose, onOpenProject, onOpenOrg, active
         onOpenOrg={onOpenOrg}
         activeTab={activeTab}
         onTabChange={onTabChange}
+        saveState={saveState}
       />
     );
   }
@@ -140,6 +141,7 @@ function PersonDetailContent({ person, onClose, onOpenProject, onOpenOrg, active
             {editedPerson.address?.city && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{editedPerson.address.city}{editedPerson.address.country ? `, ${editedPerson.address.country}` : ''}</span>}
           </div>
         </div>
+        <SaveIndicator state={saveState} />
       </div>
 
       {/* ── HORIZONTAL SLIDE CANVAS — each slide holds 1–2 frames ── */}
