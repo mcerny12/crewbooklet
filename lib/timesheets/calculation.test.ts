@@ -389,6 +389,103 @@ describe('calculateDay — home base per diem suppression (Bug #2)', () => {
   });
 });
 
+// ─── Multi-day trips: auto per diem must reach the full €28 rate ───────────
+// § 9 Abs. 4a EStG (the rates TV FFS § 12.2 pays): the full rate is earned by a
+// full 24h away from home, so only the days *between* two overnight stays get
+// it. Before this, 'auto' could never resolve to 'full' — a Berlin-based crew
+// member shooting a whole week in Munich was paid 5 × €14 instead of
+// €14 + 3 × €28 + €14.
+
+describe('calculateWeek — auto per diem across a multi-day trip', () => {
+  const munichWeek = (): DayInput[] => [
+    day('2026-07-13', '08:00', '18:00', { perDiemType: 'auto', placeOfWork: 'München' }), // Mon
+    day('2026-07-14', '08:00', '18:00', { perDiemType: 'auto', placeOfWork: 'München' }), // Tue
+    day('2026-07-15', '08:00', '18:00', { perDiemType: 'auto', placeOfWork: 'München' }), // Wed
+    day('2026-07-16', '08:00', '18:00', { perDiemType: 'auto', placeOfWork: 'München' }), // Thu
+    day('2026-07-17', '08:00', '18:00', { perDiemType: 'auto', placeOfWork: 'München' }), // Fri
+    day('2026-07-18', null, null),
+    day('2026-07-19', null, null),
+  ];
+
+  it('Mon–Fri away: Anreise/Abreise partial, the three Zwischentage full', () => {
+    const w = calculateWeek(munichWeek(), BASE_RULESET);
+    expect(w.days.map((d) => d.perDiemCents)).toEqual([1400, 2800, 2800, 2800, 1400, 0, 0]);
+    expect(w.perDiemCents).toBe(11200); // €112, not 5 × €14 = €70
+  });
+
+  it('a single away day is a day trip → partial, not full', () => {
+    const days = munichWeek().map((d, i) =>
+      i === 0 ? d : day(d.date, null, null)
+    );
+    const w = calculateWeek(days, BASE_RULESET);
+    expect(w.days[0].perDiemCents).toBe(1400);
+    expect(w.perDiemCents).toBe(1400);
+  });
+
+  it('two away days: both are trip edges → partial each, no full day', () => {
+    const days = munichWeek().map((d, i) =>
+      i <= 1 ? d : day(d.date, null, null)
+    );
+    const w = calculateWeek(days, BASE_RULESET);
+    expect(w.days.map((d) => d.perDiemCents)).toEqual([1400, 1400, 0, 0, 0, 0, 0]);
+  });
+
+  it('a day worked at home breaks the trip — no Zwischentag around it', () => {
+    const days = munichWeek();
+    days[2] = day('2026-07-15', '08:00', '18:00', { perDiemType: 'auto', placeOfWork: 'Berlin' });
+    const w = calculateWeek(days, BASE_RULESET);
+    // Mon–Tue and Thu–Fri are now two separate two-day trips, all edges.
+    expect(w.days.map((d) => d.perDiemCents)).toEqual([1400, 1400, 0, 1400, 1400, 0, 0]);
+  });
+
+  it('a non-worked day breaks the trip (no overnight stay is recorded)', () => {
+    const days = munichWeek();
+    days[2] = day('2026-07-15', null, null);
+    const w = calculateWeek(days, BASE_RULESET);
+    expect(w.days.map((d) => d.perDiemCents)).toEqual([1400, 1400, 0, 1400, 1400, 0, 0]);
+  });
+
+  it('a Zwischentag earns the full rate even below the 8h day-trip threshold', () => {
+    const days = munichWeek();
+    days[2] = day('2026-07-15', '09:00', '13:00', { perDiemType: 'auto', placeOfWork: 'München' });
+    const w = calculateWeek(days, BASE_RULESET);
+    // 4h worked, but the traveller is still away a full 24h.
+    expect(w.days[2].perDiemCents).toBe(2800);
+  });
+
+  it('moving between two away cities keeps one continuous trip', () => {
+    const days = munichWeek();
+    days[2] = day('2026-07-15', '08:00', '18:00', { perDiemType: 'auto', placeOfWork: 'Hamburg' });
+    const w = calculateWeek(days, BASE_RULESET);
+    // Absence from home is what counts, not staying in the same city.
+    expect(w.days.map((d) => d.perDiemCents)).toEqual([1400, 2800, 2800, 2800, 1400, 0, 0]);
+  });
+
+  it('an explicit per-day type still overrides the trip position', () => {
+    const days = munichWeek();
+    days[0] = day('2026-07-13', '08:00', '18:00', { perDiemType: 'full', placeOfWork: 'München' });
+    days[2] = day('2026-07-15', '08:00', '18:00', { perDiemType: 'none', placeOfWork: 'München' });
+    const w = calculateWeek(days, BASE_RULESET);
+    expect(w.days[0].perDiemCents).toBe(2800); // forced full on the Anreisetag
+    expect(w.days[2].perDiemCents).toBe(0);    // forced off on a Zwischentag
+  });
+
+  it('per diem stays suppressed for a whole week worked at the home base', () => {
+    const days = munichWeek().map((d) =>
+      day(d.date, d.workStart, d.workEnd, { perDiemType: 'auto', placeOfWork: 'Berlin' })
+    );
+    const w = calculateWeek(days, BASE_RULESET);
+    expect(w.perDiemCents).toBe(0);
+  });
+
+  it('per diem is included in the day and week totals', () => {
+    const w = calculateWeek(munichWeek(), BASE_RULESET);
+    const summed = w.days.reduce((s, d) => s + d.dayTotalCents, 0)
+      + w.weeklyOtBand1Cents + w.weeklyOtBand2Cents + w.restViolationCents;
+    expect(summed).toBe(w.totalGrossCents);
+  });
+});
+
 // ─── calculateWeek — normal week (Mon–Fri, 10 h/day) ─────────────────────
 
 describe('calculateWeek — normal week', () => {

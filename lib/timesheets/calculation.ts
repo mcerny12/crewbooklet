@@ -19,10 +19,16 @@
 //      any surcharge (daily/weekly OT, night, Sat/Sun/holiday).
 //   6. nightMinutes    = overlap of work window with 22:00–06:00 (travel excluded by construction)
 //   7. dailyOtBand1/2  = minutes of surchargeEligibleMinutes beyond dailyOtStartH (Mon–Fri only)
-//   8. perDiemCents    = resolved from perDiemType.
-//      § 12.2 TV FFS: auto → partial when totalWorkMinutes ≥ 480 (actual hours, not billing floor).
+//   8. perDiemCents    = resolved from perDiemType and the day's position in its trip.
 //      Per diems are suppressed when placeOfWork matches homeBase (local booking); an unset
 //      placeOfWork defaults to homeBase, not "away" — it must never earn a per diem by omission.
+//      § 12.2 TV FFS pays the statutory Verpflegungspauschalen (§ 9 Abs. 4a EStG), which are
+//      NOT a flat per-away-day amount — the full €28 rate is what a traveller gets for being
+//      away a full 24h, so it can only be earned on a day with an overnight stay on BOTH
+//      sides. 'auto' therefore reads the run of consecutive away days around the day
+//      (see resolveTripPositions): a lone away day is a day trip (partial above 8h), the
+//      first and last day of a multi-day trip are Anreise-/Abreisetag (partial, no hours
+//      requirement), and every day between them is a Zwischentag (full rate).
 //
 // Weekly OT:
 //   weeklyCountMinutes (built from each day's surchargeEligibleMinutes, i.e. travel excluded):
@@ -52,7 +58,7 @@
 //   components, not attributed to any single day. totalGrossCents remains the one
 //   authoritative total — UI must read it directly rather than re-deriving its own.
 
-import type { DayInput, Ruleset, DayResult, WeekResult } from './types';
+import type { DayInput, Ruleset, DayResult, WeekResult, TripDayPosition } from './types';
 import { hourlyRateCents } from './ruleset';
 
 const MINUTES_PER_HOUR = 60;
@@ -69,6 +75,13 @@ function parseTime(t: string | null): number | null {
 function dayOfWeek(dateStr: string): number {
   const d = new Date(dateStr + 'T00:00:00');
   return (d.getDay() + 6) % 7; // shift JS Sunday(0) → 6
+}
+
+/** Whole calendar days from `from` to `to`; 1 means they are consecutive days. */
+function calendarDaysBetween(from: string, to: string): number {
+  const a = new Date(from + 'T00:00:00');
+  const b = new Date(to + 'T00:00:00');
+  return Math.round((b.getTime() - a.getTime()) / (24 * 60 * 60 * 1000));
 }
 
 /** Minutes in the [22:00, 06:00+24h) night window that overlap with [start, end). */
@@ -111,17 +124,76 @@ function surchargeCents(minutes: number, hourlyCents: number, pct: number): numb
   return Math.round((minutes / MINUTES_PER_HOUR) * hourlyCents * pct / 100);
 }
 
+/** A day is worked when both ends of its window are set. */
+function isWorkedDay(day: DayInput): boolean {
+  return parseTime(day.workStart) !== null && parseTime(day.workEnd) !== null;
+}
+
+/**
+ * Whether the day's place of work is away from the home base. An unset place of
+ * work counts as the home base rather than "away" — otherwise every day left
+ * blank would silently earn a per diem it isn't owed (Bug #7).
+ */
+function isAwayFromHomeBase(day: DayInput, ruleset: Ruleset): boolean {
+  const effectivePlaceOfWork = day.placeOfWork?.trim() || ruleset.homeBase;
+  return effectivePlaceOfWork.toLowerCase() !== ruleset.homeBase.trim().toLowerCase();
+}
+
+/**
+ * Classify each day by its position in a continuous away-from-home trip, so
+ * 'auto' per diems can tell a day trip from a multi-day trip's Zwischentag.
+ *
+ * A "trip" is a run of consecutive calendar days that are both worked and away
+ * from the home base. Anything else breaks the run: a day worked at home, a day
+ * not worked at all, or a gap in the dates. Breaking on a non-worked day is the
+ * conservative reading — the timesheet records no overnight stays, so a day off
+ * mid-shoot is treated as "went home" (partial) rather than assumed away (full).
+ * The same limit applies at the array's edges: a trip continuing into the
+ * previous or next week can't be seen from inside one week, so those boundary
+ * days resolve to the partial rate. Set the day's per_diem_type to 'full'
+ * explicitly to override either case.
+ *
+ * Days that aren't away are reported as 'dayTrip'; the value is unused for them
+ * because per diem is suppressed for local work anyway.
+ */
+export function resolveTripPositions(days: DayInput[], ruleset: Ruleset): TripDayPosition[] {
+  const away = days.map((d) => isWorkedDay(d) && isAwayFromHomeBase(d, ruleset));
+
+  return days.map((_, i) => {
+    if (!away[i]) return 'dayTrip';
+    const awayBefore = i > 0 && away[i - 1]
+      && calendarDaysBetween(days[i - 1].date, days[i].date) === 1;
+    const awayAfter = i + 1 < days.length && away[i + 1]
+      && calendarDaysBetween(days[i].date, days[i + 1].date) === 1;
+    if (awayBefore && awayAfter) return 'intermediate';
+    if (awayAfter) return 'arrival';
+    if (awayBefore) return 'departure';
+    return 'dayTrip';
+  });
+}
+
 /**
  * Resolve per diem type for a day.
- * § 12.2 TV FFS: the trigger is based on actual working time (Abwesenheitszeit),
- * NOT the minimum-billing floor. The 8h threshold applies to totalWorkMinutes.
- * 'auto' → 'partial' if totalWorkMinutes ≥ 480 (actual hours), else 'none'.
+ *
+ * An explicit 'full' / 'partial' / 'none' always wins. 'auto' derives the rate
+ * from the day's position in its trip (see TripDayPosition):
+ *   - Zwischentag       → full rate (a complete 24h away from home)
+ *   - Anreise-/Abreise- → partial rate, no hours requirement
+ *   - day trip          → partial only when the absence reaches 8h.
+ * The 8h test uses actual working time (Abwesenheitszeit), NOT the
+ * minimum-billing floor, so it reads totalWorkMinutes (Bug #3).
  */
-function resolvePerDiem(type: string, totalWorkMinutes: number): 'partial' | 'full' | 'none' {
+function resolvePerDiem(
+  type: string,
+  totalWorkMinutes: number,
+  tripPosition: TripDayPosition,
+): 'partial' | 'full' | 'none' {
   if (type === 'full') return 'full';
   if (type === 'partial') return 'partial';
   if (type === 'none') return 'none';
-  // 'auto': partial per diem for ≥8h actual work; 'none' below threshold
+  // 'auto'
+  if (tripPosition === 'intermediate') return 'full';
+  if (tripPosition === 'arrival' || tripPosition === 'departure') return 'partial';
   return totalWorkMinutes >= 8 * MINUTES_PER_HOUR ? 'partial' : 'none';
 }
 
@@ -131,11 +203,16 @@ function resolvePerDiem(type: string, totalWorkMinutes: number): 'partial' | 'fu
  * `hourlyCents` is optional; when provided it is used to compute `dayTotalCents`.
  * When omitted it is derived from the ruleset (same value, but pre-computing in
  * calculateWeek avoids the redundant division for every day in the week).
+ *
+ * `tripPosition` is likewise supplied by calculateWeek, which is the only caller
+ * that can see the neighbouring days a multi-day trip is made of. Called on its
+ * own, a day is treated as a self-contained day trip.
  */
 export function calculateDay(
   day: DayInput,
   ruleset: Ruleset,
   hourlyCents: number = hourlyRateCents(ruleset.weeklyRateCents, ruleset.rateType),
+  tripPosition: TripDayPosition = 'dayTrip',
 ): DayResult {
   const dow = dayOfWeek(day.date);
   const isSaturday = dow === 5;
@@ -204,17 +281,14 @@ export function calculateDay(
   }
 
   // Per diem (§ 12.2 TV FFS):
-  // - Suppressed when the place of work matches the home base (local booking, Bug #2).
-  // - An unset place of work defaults to the home base rather than "away" —
-  //   otherwise every day with placeOfWork left blank silently earned a per
-  //   diem it shouldn't have (Bug #7).
+  // - Suppressed when the place of work matches the home base (local booking, Bug #2),
+  //   including when it is left unset and therefore defaults to it (Bug #7).
   // - Auto threshold uses totalWorkMinutes (actual hours), NOT billedMinutes (Bug #3).
+  // - Auto full vs partial comes from tripPosition, not from the hours worked.
   let perDiemCents = 0;
   if (ruleset.perDiemEnabled && isWorked) {
-    const effectivePlaceOfWork = day.placeOfWork?.trim() || ruleset.homeBase;
-    const isLocalWork = effectivePlaceOfWork.toLowerCase() === ruleset.homeBase.trim().toLowerCase();
-    if (!isLocalWork) {
-      const resolved = resolvePerDiem(day.perDiemType, totalWorkMinutes);
+    if (isAwayFromHomeBase(day, ruleset)) {
+      const resolved = resolvePerDiem(day.perDiemType, totalWorkMinutes, tripPosition);
       if (resolved === 'full') perDiemCents = ruleset.perDiemFullDayCents;
       else if (resolved === 'partial') perDiemCents = ruleset.perDiemPartialDayCents;
     }
@@ -268,7 +342,10 @@ export function calculateDay(
 /** Calculate an entire week from its day inputs and ruleset. */
 export function calculateWeek(days: DayInput[], ruleset: Ruleset): WeekResult {
   const hourlyCents = hourlyRateCents(ruleset.weeklyRateCents, ruleset.rateType);
-  const dayResults = days.map((d) => calculateDay(d, ruleset, hourlyCents));
+  // Per diems need the whole week: whether a day earns the full or the partial
+  // rate depends on the away-from-home days either side of it, not on the day itself.
+  const tripPositions = resolveTripPositions(days, ruleset);
+  const dayResults = days.map((d, i) => calculateDay(d, ruleset, hourlyCents, tripPositions[i]));
 
   // Weekly OT counting:
   //   - Weekdays: only the hours up to dailyOtStartH count toward the weekly threshold.
@@ -360,12 +437,7 @@ export function calculateWeek(days: DayInput[], ruleset: Ruleset): WeekResult {
     if (!drA.isWorked || !drB.isWorked) continue;
 
     // Only check pairs that are consecutive calendar days
-    const dateA = new Date(dayA.date + 'T00:00:00');
-    const dateB = new Date(dayB.date + 'T00:00:00');
-    const calendarDaysDiff = Math.round(
-      (dateB.getTime() - dateA.getTime()) / (24 * 60 * 60 * 1000)
-    );
-    if (calendarDaysDiff !== 1) continue;
+    if (calendarDaysBetween(dayA.date, dayB.date) !== 1) continue;
 
     const startAMin = parseTime(dayA.workStart);
     const endAMin = parseTime(dayA.workEnd);

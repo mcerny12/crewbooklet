@@ -123,6 +123,23 @@ export interface ProjectTimesheetDefaults {
 // Calculation engine types
 // ---------------------------------------------------------------------------
 
+/**
+ * Where a worked, away-from-home day sits inside one continuous trip. This is
+ * what separates the €14 and €28 per-diem rates (§ 9 Abs. 4a EStG, the rates
+ * TV FFS § 12.2 pays out):
+ *
+ *   'dayTrip'      Eintägige Auswärtstätigkeit — back home the same night.
+ *                  Partial rate only above the 8h absence threshold.
+ *   'arrival'      Anreisetag of a multi-day trip — partial rate, no hours
+ *                  requirement (the traveller is away overnight).
+ *   'intermediate' Zwischentag — a full 24h away from home, so the FULL rate.
+ *   'departure'    Abreisetag — partial rate, no hours requirement.
+ *
+ * Only 'auto' per-diem days consult this; an explicit per-day
+ * 'full'/'partial'/'none' always wins.
+ */
+export type TripDayPosition = 'dayTrip' | 'arrival' | 'intermediate' | 'departure';
+
 /** Input to the calculation engine for a single day. */
 export interface DayInput {
   date: string;        // 'YYYY-MM-DD'

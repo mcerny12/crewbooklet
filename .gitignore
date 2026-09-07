@@ -42,3 +42,8 @@ yarn-error.log*
 
 # Legacy archive (Swift/Xcode backup + old SQL — kept locally, not published)
 _unused/
+
+# Local scratch — source form kept locally (working copy lives in lib/timesheets/print/),
+# and feedback-overlay XML exports
+WBFilmTSVorlage.pdf
+tscommands.xml
