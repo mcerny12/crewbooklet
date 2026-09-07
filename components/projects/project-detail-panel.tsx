@@ -34,6 +34,8 @@ import { format } from 'date-fns';
 import { useIsMobile } from '@/lib/hooks/use-media-query';
 import { ProjectMobileDetail } from './project-mobile-detail';
 import { DetailFrame, DesktopDetailSnapCanvas, DetailSlide } from '@/components/detail';
+import { SaveIndicator } from '@/components/ui/save-indicator';
+import { useAutoSaveState } from '@/lib/hooks/use-auto-save-state';
 import { TimesheetProjectTab } from '@/components/timesheets/timesheet-project-tab';
 import {
   TIMESHEET_TEMPLATE_IDS,
@@ -382,14 +384,12 @@ export function ProjectDetailPanel({ project, onClose }: ProjectDetailPanelProps
   }, [project.id, fetchAssignmentsByProject, fetchOrganizations, organizations.length, fetchPeople, people.length]);
 
   // Auto-save with debounce
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (JSON.stringify(editedProject) !== JSON.stringify(project)) {
-        updateProject(project.id, editedProject);
-      }
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [editedProject, project, updateProject]);
+  const saveState = useAutoSaveState({
+    draft: editedProject,
+    persisted: project,
+    onSave: draft => updateProject(project.id, draft),
+    resetKey: project.id,
+  });
 
   const updateField = <K extends keyof Project>(field: K, value: Project[K]) => {
     setEditedProject(prev => ({ ...prev, [field]: value }));
@@ -485,6 +485,7 @@ export function ProjectDetailPanel({ project, onClose }: ProjectDetailPanelProps
           onTabChange={setMobileActiveTab}
           onViewPerson={handleViewPerson}
           onViewOrganization={handleViewOrganization}
+          saveState={saveState}
         />
         {mobilePersonForDetail && (
           <PersonDetailPane
@@ -547,6 +548,7 @@ export function ProjectDetailPanel({ project, onClose }: ProjectDetailPanelProps
                 {editedProject.shooting_location && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{editedProject.shooting_location}</span>}
               </div>
             </div>
+            <SaveIndicator state={saveState} />
             <DesktopHeaderStatusDropdown
               status={editedProject.status}
               onChange={(s) => updateField('status', s)}

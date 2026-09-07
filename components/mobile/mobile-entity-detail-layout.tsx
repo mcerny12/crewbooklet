@@ -3,6 +3,8 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { MobileAppHeader } from './mobile-app-header';
+import { SaveIndicator } from '@/components/ui/save-indicator';
+import type { SaveState } from '@/lib/hooks/use-auto-save-state';
 
 type MobileEntityDetailLayoutProps = {
   title: string;
@@ -10,6 +12,8 @@ type MobileEntityDetailLayoutProps = {
   subtitle?: string;
   onBack: () => void;
   rightAction?: React.ReactNode;
+  /** Auto-save state of the pane, shown left of `rightAction` in the header. */
+  saveState?: SaveState;
   summary?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
@@ -21,6 +25,7 @@ export function MobileEntityDetailLayout({
   subtitle,
   onBack,
   rightAction,
+  saveState,
   summary,
   children,
   footer,
@@ -28,6 +33,13 @@ export function MobileEntityDetailLayout({
 }: MobileEntityDetailLayoutProps) {
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => setMounted(true), []);
+
+  const headerRight = saveState ? (
+    <div className="flex items-center gap-2">
+      <SaveIndicator state={saveState} />
+      {rightAction}
+    </div>
+  ) : rightAction;
 
   const content = (
     <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background lg:hidden" {...rest}>
@@ -37,7 +49,7 @@ export function MobileEntityDetailLayout({
         titleNode={titleNode}
         subtitle={subtitle}
         onBack={onBack}
-        rightAction={rightAction}
+        rightAction={headerRight}
         className="shrink-0"
       />
 

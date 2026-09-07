@@ -20,6 +20,7 @@ import { EntryMetadata } from '@/components/ui/entry-metadata';
 import { ProjectStatusBadge } from '@/components/ui/status-badge';
 import { useJobTypesStore } from '@/lib/stores/job-types-store';
 import { Trash2, Plus, X, ExternalLink, Briefcase, Building2 } from 'lucide-react';
+import type { SaveState } from '@/lib/hooks/use-auto-save-state';
 
 export type PersonMobileDetailProps = {
   person: Person;
@@ -35,6 +36,7 @@ export type PersonMobileDetailProps = {
   onOpenOrg?: (org: Organization) => void;
   activeTab?: string;
   onTabChange?: (tab: string) => void;
+  saveState?: SaveState;
 };
 
 // ── Profile tab ────────────────────────────────────────────────
@@ -328,7 +330,7 @@ export function PersonMobileDetail({
   person, editedPerson, updateField, onClose, onDelete,
   organizations, projects, assignments, addAssignment,
   onOpenProject, onOpenOrg,
-  activeTab, onTabChange,
+  activeTab, onTabChange, saveState,
 }: PersonMobileDetailProps) {
   const tabs: MobileSwipeTab[] = [
     {
@@ -385,6 +387,7 @@ export function PersonMobileDetail({
     <MobileEntityDetailLayout
       title={editedPerson.name}
       onBack={onClose}
+      saveState={saveState}
     >
       <MobileSwipeTabs
         tabs={tabs}

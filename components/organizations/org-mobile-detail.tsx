@@ -18,6 +18,7 @@ import { OrgLogo } from './org-logo';
 import { ProjectStatusBadge } from '@/components/ui/status-badge';
 import { Trash2, Plus, X, ExternalLink, Users, Briefcase } from 'lucide-react';
 import { OrgStructureSection } from './org-structure-section';
+import type { SaveState } from '@/lib/hooks/use-auto-save-state';
 
 export type OrgMobileDetailProps = {
   organization: Organization;
@@ -38,6 +39,7 @@ export type OrgMobileDetailProps = {
   onOpenPerson?: (person: Person) => void;
   activeTab?: string;
   onTabChange?: (tab: string) => void;
+  saveState?: SaveState;
 };
 
 const orgTypeOptions = Object.values(OrganizationJobType).map(t => ({ value: t, label: t }));
@@ -466,7 +468,7 @@ export function OrgMobileDetail({
   orgPeople, orgProjects, allPeople, allProjects,
   updatePerson, updateProject,
   onClose, onDelete, onOpenProject, onOpenPerson,
-  activeTab, onTabChange,
+  activeTab, onTabChange, saveState,
 }: OrgMobileDetailProps) {
   const tabs: MobileSwipeTab[] = [
     {
@@ -536,6 +538,7 @@ export function OrgMobileDetail({
     <MobileEntityDetailLayout
       title={editedOrg.name}
       onBack={onClose}
+      saveState={saveState}
     >
       <MobileSwipeTabs
         tabs={tabs}
