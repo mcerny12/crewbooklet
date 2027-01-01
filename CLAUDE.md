@@ -13,7 +13,7 @@ npm run test        # Vitest — runs once and exits
 npm run test:watch  # Vitest — watch mode
 ```
 
-Vitest coverage is limited to the timesheets pay-calculation engine, template resolution, and PDF export (`lib/timesheets/*.test.ts` / `lib/timesheets/print/*.test.ts` — no config file, uses Vitest defaults). Nothing else in the app has tests, and CI (`.github/workflows/ci.yml`) only runs lint/typecheck/build — `npm run test` is **not** part of CI, so run it locally whenever touching `lib/timesheets/`. Validate changes elsewhere with `npm run typecheck` and `npm run lint`. To run a single test file: `npx vitest run lib/timesheets/calculation.test.ts`.
+Vitest coverage is limited to the timesheets pay-calculation engine, template resolution, and PDF export (`lib/timesheets/*.test.ts` / `lib/timesheets/print/*.test.ts`) and the invoice tax export (`lib/invoice/tax-export.test.ts`). `vitest.config.ts` only sets the `@/` alias. Nothing else in the app has tests, and CI (`.github/workflows/ci.yml`) only runs lint/typecheck/build — `npm run test` is **not** part of CI, so run it locally whenever touching `lib/timesheets/` or `lib/invoice/`. Validate changes elsewhere with `npm run typecheck` and `npm run lint`. To run a single test file: `npx vitest run lib/timesheets/calculation.test.ts`.
 
 ### Database migrations
 
@@ -127,6 +127,10 @@ Invoice PDF is rendered at `/invoices/[id]/print` (a separate print-optimized pa
 **Storno** (Rechnungskorrektur): a cancellation invoice linked via `storno_invoice_id` on the original and `storno_reason` / `storno_date` on the storno record. Status `StornoInvoice` / `RevisionDraft`.
 
 **Revision**: a corrected replacement invoice linked via `revision_of_invoice_id` (points back to the original). `revision_sequence` tracks the revision number (1 = first revision); invoice numbers get `-rev` / `-rev-01` suffixes. When creating a revision, copy the original's aconto applications via `SupabaseService.copyAcontoApplicationsForRevision`.
+
+### Payment date and tax export
+
+`invoices.paid_date` is the day the money arrived, which decides the tax year (§ 11 EStG). It is never filled in automatically: paid invoices without it are reported, not guessed. `lib/invoice/tax-export.ts` builds the JSON file (`format: 'crewbooklet-zahlungen'`) that the owner's separate local tax app reads; changing its keys means bumping `v` there and here. Use `SupabaseService.fetchInvoicesForTaxExport()`, because `invoice.total` ignores deducted acontos.
 
 ### Timesheets
 
