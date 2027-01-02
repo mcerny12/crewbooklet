@@ -130,7 +130,7 @@ Invoice PDF is rendered at `/invoices/[id]/print` (a separate print-optimized pa
 
 ### Payment date and tax export
 
-`invoices.paid_date` is the day the money arrived, which decides the tax year (§ 11 EStG). It is never filled in automatically: paid invoices without it are reported, not guessed. `lib/invoice/tax-export.ts` builds the JSON file (`format: 'crewbooklet-zahlungen'`) that the owner's separate local tax app reads; changing its keys means bumping `v` there and here. Use `SupabaseService.fetchInvoicesForTaxExport()`, because `invoice.total` ignores deducted acontos.
+`invoices.paid_date` is the day the money arrived, which decides the tax year (§ 11 EStG). It is never filled in automatically: paid invoices without it are reported, not guessed. `lib/invoice/tax-export.ts` builds the JSON file (`format: 'crewbooklet-zahlungen'`) that the owner's separate local tax app reads; changing its keys means bumping `v` there and here; `einsaetze` (service periods, unpaid invoices included) is optional for the reader. Use `SupabaseService.fetchInvoicesForTaxExport()`, because `invoice.total` ignores deducted acontos.
 
 ### Timesheets
 
