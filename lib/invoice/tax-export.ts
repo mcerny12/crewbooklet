@@ -13,6 +13,8 @@ export interface TaxExportFile {
   zahlungen: TaxExportPayment[];
   /** Invoices that could belong to this year but were left out, for the user to check. */
   offen: { nummer: string; grund: TaxExportIssue }[];
+  /** Service periods touching this year, unpaid invoices included. Optional for the reader, so `v` stays 1. */
+  einsaetze: TaxExportServicePeriod[];
 }
 
 export interface TaxExportPayment {
@@ -27,13 +29,33 @@ export interface TaxExportPayment {
   mitUmsatzsteuer: boolean;
 }
 
+export interface TaxExportServicePeriod {
+  nummer: string;
+  kunde: string;
+  von: string;
+  bis: string;
+}
+
 export type TaxExportIssue = 'missingDate' | 'cancelledAfterPayment' | 'noAmount';
+
+const NO_WORK = [InvoiceStatus.Draft, InvoiceStatus.RevisionDraft, InvoiceStatus.Cancelled, InvoiceStatus.Corrected];
 
 const yearOf = (date: string | null | undefined) => Number((date ?? '').slice(0, 4));
 
+function servicePeriods(invoices: Invoice[], year: number): TaxExportServicePeriod[] {
+  return invoices.flatMap(inv => {
+    // Periods are day strings. An invoice with one date only means that day
+    const von = (inv.service_period_start ?? inv.service_period_end ?? '').slice(0, 10);
+    const bis = (inv.service_period_end ?? inv.service_period_start ?? '').slice(0, 10);
+    if (inv.document_type === InvoiceDocumentType.StornoInvoice || NO_WORK.includes(inv.status)) return [];
+    if (!von || von > bis || yearOf(von) > year || yearOf(bis) < year) return [];
+    return [{ nummer: inv.invoice_number, kunde: inv.recipient_name ?? '', von, bis }];
+  }).sort((a, b) => a.von.localeCompare(b.von));
+}
+
 /** Needs invoices with `items` and `aconto_applications` loaded: `invoice.total` ignores deducted acontos. */
 export function buildTaxExport(invoices: Invoice[], year: number): TaxExportFile {
-  const file: TaxExportFile = { format: 'crewbooklet-zahlungen', v: 1, jahr: year, zahlungen: [], offen: [] };
+  const file: TaxExportFile = { format: 'crewbooklet-zahlungen', v: 1, jahr: year, zahlungen: [], offen: [], einsaetze: servicePeriods(invoices, year) };
 
   for (const inv of [...invoices].sort((a, b) => (a.paid_date ?? '').localeCompare(b.paid_date ?? ''))) {
     if (inv.document_type === InvoiceDocumentType.StornoInvoice) continue;

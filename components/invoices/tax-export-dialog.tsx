@@ -95,7 +95,7 @@ function TaxExportForm({ onDone }: { onDone: () => void }) {
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onDone}>{tCommon('cancel')}</Button>
-        <Button type="button" size="sm" onClick={download} disabled={file.zahlungen.length + file.offen.length === 0}>{t('download')}</Button>
+        <Button type="button" size="sm" onClick={download} disabled={file.zahlungen.length + file.offen.length + file.einsaetze.length === 0}>{t('download')}</Button>
       </div>
     </div>
   );

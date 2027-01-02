@@ -46,6 +46,24 @@ describe('buildTaxExport', () => {
     expect(file.offen.map(o => o.grund).sort()).toEqual(['cancelledAfterPayment', 'cancelledAfterPayment', 'missingDate', 'noAmount']);
   });
 
+  it('lists the service periods of the year, unpaid work included', () => {
+    const period = (from: string | null, to: string | null, x: Partial<Invoice> = {}) => inv({ service_period_start: from, service_period_end: to, ...x });
+    const unpaid = { status: InvoiceStatus.Sent, paid_date: null };
+    const file = buildTaxExport([
+      period('2026-12-07', '2027-01-08', { ...unpaid, invoice_number: 'B' }),
+      period('2026-03-02', '2026-03-13', { invoice_number: 'A' }),
+      period('2026-05-04', null, { invoice_number: 'C' }),
+      period('2025-11-03', '2025-11-07'), period(null, null), period('2026-04-09', '2026-04-01'),
+      ...[InvoiceStatus.Draft, InvoiceStatus.RevisionDraft, InvoiceStatus.Cancelled, InvoiceStatus.Corrected].map(status => period('2026-06-01', '2026-06-05', { status, paid_date: null })),
+      period('2026-06-01', '2026-06-05', { document_type: InvoiceDocumentType.StornoInvoice }),
+    ], 2026);
+    expect(file.einsaetze).toEqual([
+      { nummer: 'A', kunde: 'Muster Film GmbH', von: '2026-03-02', bis: '2026-03-13' },
+      { nummer: 'C', kunde: 'Muster Film GmbH', von: '2026-05-04', bis: '2026-05-04' },
+      { nummer: 'B', kunde: 'Muster Film GmbH', von: '2026-12-07', bis: '2027-01-08' },
+    ]);
+  });
+
   it('exports cents exactly and no address or bank data', () => {
     const [z] = buildTaxExport([inv({ iban: 'SECRET', recipient_street: 'SECRET' }, 0.1 + 0.2)], 2026).zahlungen;
     expect(z.betrag).toBe(0.3);
