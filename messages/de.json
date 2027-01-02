@@ -382,6 +382,24 @@
     "noInvoicesYet": "Noch keine Rechnungen",
     "noInvoicesMatch": "Keine Rechnungen entsprechen der Suche",
     "searchInvoices": "Rechnungen suchen…",
+    "paidDateHint": "Zählt für die Steuer. Der Tag, an dem das Geld auf deinem Konto war.",
+    "paidDateMissing": "Bitte eintragen: Ohne diesen Tag fehlt die Rechnung im Steuer-Export.",
+    "taxExport": {
+      "button": "Steuer-Export",
+      "title": "Zahlungen für die Steuer exportieren",
+      "description": "Erstellt eine Datei für dein Steuertool. Es zählen Rechnungen, deren Geld im gewählten Jahr angekommen ist.",
+      "year": "Jahr",
+      "summary": "{count, plural, =0 {Keine bezahlten Rechnungen} one {# bezahlte Rechnung} other {# bezahlte Rechnungen}}, zusammen {sum}",
+      "notIncluded": "Nicht enthalten, bitte prüfen:",
+      "issues": {
+        "missingDate": "Tag des Geldeingangs fehlt",
+        "cancelledAfterPayment": "nach der Zahlung storniert oder korrigiert",
+        "noAmount": "kein positiver Betrag"
+      },
+      "privacy": "Die Datei enthält Kundennamen und Beträge und ist nicht verschlüsselt. Lösch sie nach dem Einlesen.",
+      "download": "Datei speichern",
+      "loadFailed": "Die Rechnungen konnten nicht geladen werden."
+    },
     "columns": {
       "number": "Nummer",
       "recipient": "Empfänger",
@@ -411,6 +429,7 @@
       "senderEmail": "Absender-E-Mail",
       "date": "Rechnungsdatum",
       "dueDate": "Fälligkeitsdatum",
+      "paidDate": "Geld erhalten am",
       "servicePeriodStart": "Leistungszeitraum von",
       "servicePeriodEnd": "Leistungszeitraum bis",
       "reference": "Referenz",

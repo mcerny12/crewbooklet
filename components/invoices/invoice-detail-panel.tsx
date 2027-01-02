@@ -180,6 +180,15 @@ export function InvoiceDetailPanel({ invoice, onClose, onDeleted }: InvoiceDetai
     scheduleSave(next, items);
   };
 
+  // Going back to an unpaid status drops the payment date. Cancelled and corrected
+  // invoices keep it, so the tax export can point out that money had arrived.
+  const handleStatusChange = (status: InvoiceStatus) => {
+    const keepsPaidDate = [InvoiceStatus.Paid, InvoiceStatus.Cancelled, InvoiceStatus.Corrected].includes(status);
+    const next = { ...edited, status, ...(keepsPaidDate ? {} : { paid_date: null }) };
+    setEdited(next);
+    scheduleSave(next, items);
+  };
+
   // Auto-fill recipient from project's client org
   const handleProjectChange = (projectId: string | null) => {
     const project = projects.find(p => p.id === projectId);
@@ -503,7 +512,7 @@ export function InvoiceDetailPanel({ invoice, onClose, onDeleted }: InvoiceDetai
         <div className="flex items-center gap-4 flex-wrap">
           <h1 className="text-xl font-bold">{edited.invoice_number}</h1>
           {readOnly && <InvoiceStatusBadge status={edited.status} />}
-          <Select value={edited.status} onValueChange={v => handleChange('status', v)}>
+          <Select value={edited.status} onValueChange={v => handleStatusChange(v as InvoiceStatus)}>
             <SelectTrigger className="h-7 w-36 text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
               {STATUS_OPTIONS.map(s => (
@@ -565,6 +574,23 @@ export function InvoiceDetailPanel({ invoice, onClose, onDeleted }: InvoiceDetai
                 <Input type="date" value={toDateInput(edited.due_date)} onChange={e => handleChange('due_date', e.target.value || null)} className="h-8 text-sm" />
               </div>
             </div>
+
+            {(edited.status === InvoiceStatus.Paid || edited.paid_date) && (
+              <div>
+                <Label htmlFor="invoice-paid-date" className="text-xs text-gray-500 mb-1 block">{t('fields.paidDate')}</Label>
+                <Input
+                  id="invoice-paid-date"
+                  type="date"
+                  value={toDateInput(edited.paid_date)}
+                  onChange={e => handleChange('paid_date', e.target.value || null)}
+                  aria-describedby="invoice-paid-date-hint"
+                  className="h-8 text-sm"
+                />
+                <p id="invoice-paid-date-hint" className={`text-[11px] mt-1 ${edited.paid_date ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400'}`}>
+                  {edited.paid_date ? t('paidDateHint') : t('paidDateMissing')}
+                </p>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>

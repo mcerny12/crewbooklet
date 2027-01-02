@@ -671,6 +671,21 @@ export class SupabaseService {
     return data;
   }
 
+  /** All invoices with items and aconto deductions, which the tax export needs for the amount actually paid. */
+  static async fetchInvoicesForTaxExport(): Promise<Invoice[]> {
+    const { data, error } = await supabase
+      .from('invoices')
+      .select('*, items:invoice_items!invoice_items_invoice_id_fkey(*), aconto_applications:invoice_aconto_applications!invoice_aconto_applications_invoice_id_fkey(*)')
+      .order('invoice_number', { ascending: true });
+
+    if (error) {
+      console.error('Error fetching invoices for tax export:', error);
+      throw error;
+    }
+
+    return data || [];
+  }
+
   static async fetchInvoicesByIds(ids: string[]): Promise<Invoice[]> {
     if (!ids.length) return [];
     const { data, error } = await supabase

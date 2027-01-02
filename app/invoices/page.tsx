@@ -7,13 +7,14 @@ import { useInvoiceStore } from '@/lib/stores/invoice-store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
-import { Plus, Search } from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import { usePermissions } from '@/lib/hooks/use-permissions';
 import { useIsMobile } from '@/lib/hooks/use-media-query';
 import { MobilePageHeader } from '@/components/layout/mobile-page-header';
 import { MobileDesktopOnlyPlaceholder } from '@/components/mobile/mobile-desktop-only-placeholder';
 import { CompactInvoiceListItem } from '@/components/invoices/compact-invoice-list-item';
 import { AddInvoiceDialog } from '@/components/invoices/add-invoice-dialog';
+import { TaxExportDialog } from '@/components/invoices/tax-export-dialog';
 import { InvoiceDetailPanel } from '@/components/invoices/invoice-detail-panel';
 import type { Invoice } from '@/lib/types/models';
 
@@ -44,6 +45,7 @@ export default function InvoicesPage() {
   const isMobile = useIsMobile();
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isTaxExportOpen, setIsTaxExportOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const { canCreate } = usePermissions();
 
@@ -104,12 +106,18 @@ export default function InvoicesPage() {
             ) : undefined
           }
           actions={
-            canCreate ? (
-              <Button onClick={() => setIsAddDialogOpen(true)} size="sm" className="h-9 gap-1.5">
-                <Plus className="h-4 w-4" aria-hidden />
-                {t('newInvoice')}
+            <>
+              <Button variant="outline" onClick={() => setIsTaxExportOpen(true)} size="sm" className="h-9 gap-1.5">
+                <Download className="h-4 w-4" aria-hidden />
+                {t('taxExport.button')}
               </Button>
-            ) : undefined
+              {canCreate && (
+                <Button onClick={() => setIsAddDialogOpen(true)} size="sm" className="h-9 gap-1.5">
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t('newInvoice')}
+                </Button>
+              )}
+            </>
           }
         />
 
@@ -153,6 +161,8 @@ export default function InvoicesPage() {
           </div>
         )}
       </div>
+
+      <TaxExportDialog open={isTaxExportOpen} onOpenChange={setIsTaxExportOpen} />
 
       <AddInvoiceDialog
         open={isAddDialogOpen}

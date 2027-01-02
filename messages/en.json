@@ -382,6 +382,24 @@
     "noInvoicesYet": "No invoices yet",
     "noInvoicesMatch": "No invoices match your search",
     "searchInvoices": "Search invoices…",
+    "paidDateHint": "Counts for tax. The day the money reached your account.",
+    "paidDateMissing": "Please fill in: without this day the invoice is left out of the tax export.",
+    "taxExport": {
+      "button": "Tax export",
+      "title": "Export payments for your tax return",
+      "description": "Creates a file for your tax app. Includes invoices whose money arrived in the selected year.",
+      "year": "Year",
+      "summary": "{count, plural, =0 {No paid invoices} one {# paid invoice} other {# paid invoices}}, {sum} in total",
+      "notIncluded": "Not included, please check:",
+      "issues": {
+        "missingDate": "payment date is missing",
+        "cancelledAfterPayment": "cancelled or corrected after payment",
+        "noAmount": "no positive amount"
+      },
+      "privacy": "The file contains client names and amounts and is not encrypted. Delete it after importing.",
+      "download": "Save file",
+      "loadFailed": "The invoices could not be loaded."
+    },
     "columns": {
       "number": "Number",
       "recipient": "Recipient",
@@ -411,6 +429,7 @@
       "senderEmail": "Sender email",
       "date": "Invoice date",
       "dueDate": "Due date",
+      "paidDate": "Payment received on",
       "servicePeriodStart": "Service period start",
       "servicePeriodEnd": "Service period end",
       "reference": "Reference",

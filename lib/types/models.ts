@@ -585,6 +585,8 @@ export interface Invoice {
   // Invoice metadata
   date?: string | null;
   due_date?: string | null;
+  /** Day the full payment arrived. Decides the tax year; never filled in automatically. */
+  paid_date?: string | null;
   service_period_start?: string | null;
   service_period_end?: string | null;
   reference?: string | null;
